@@ -90,7 +90,8 @@ function obtenerDuracionSeccion(seccion: SeccionAPI) {
   @param informacionSeccion La información de la sección
 */
 function crearSeccionDeCurso(curso: Curso, informacionSeccion: SeccionAPI) {
-  let seccion = new Seccion(informacionSeccion.nrc, informacionSeccion.section, informacionSeccion.title, informacionSeccion.maxenrol, informacionSeccion.enrolled, informacionSeccion.campus, new Date(informacionSeccion.schedules[0]?.date_ini), new Date(informacionSeccion.schedules[0]?.date_fin), curso, obtenerDuracionSeccion(informacionSeccion), informacionSeccion.term, informacionSeccion.ptrm);
+  // La API envía el NRC como texto ("86339"); el modelo lo maneja como número
+  let seccion = new Seccion(Number(informacionSeccion.nrc), informacionSeccion.section, informacionSeccion.title, informacionSeccion.maxenrol, informacionSeccion.enrolled, informacionSeccion.campus, new Date(informacionSeccion.schedules[0]?.date_ini), new Date(informacionSeccion.schedules[0]?.date_fin), curso, obtenerDuracionSeccion(informacionSeccion), informacionSeccion.term, informacionSeccion.ptrm);
   cargarProfesoresSeccion(seccion, informacionSeccion.instructors);
   cargarHorariosSeccion(seccion, informacionSeccion.schedules);
   return seccion;
@@ -204,7 +205,7 @@ export async function obtenerHorarioDePlanCompartido(plan: PlanCompartido): Prom
     try {
       const cursos = await buscarCurso(codigoCurso, plan.periodo ?? '');
       const curso = cursos[codigoCurso];
-      const candidatas = (curso?.secciones ?? []).filter(seccion => seccion.nrc === nrc);
+      const candidatas = (curso?.secciones ?? []).filter(seccion => Number(seccion.nrc) === nrc);
       if (candidatas.length === 0) {
         const enPeriodo = plan.periodo ? ` en el período ${plan.periodo}` : '';
         return { error: `No encontramos el NRC ${nrc} de ${codigoCurso}${enPeriodo}.` };
