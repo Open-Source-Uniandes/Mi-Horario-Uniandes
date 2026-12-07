@@ -4,8 +4,8 @@ import Profesor from '@/models/Profesor';
 import BloqueTiempo from '@/models/BloqueTiempo';
 import { HorarioAPI, ProfesorAPI, SeccionAPI } from '@/types/ofertaDeCursosAPI'
 import { obtenerCursosGuardados, type CursosGuardados } from './almacenamiento/almacenamientoCursos';
-import { obtenerPlanGuardado } from './almacenamiento/almacenamientoPlanes';
 import Horario from '@/models/Horario';
+import type { PlanCompartido } from './enlacePlanes';
 
 const API = 'https://ofertadecursos.uniandes.edu.co/api/courses';
 const API_POR_CURSO = (codigoCurso: string) => API + '?term=&ptrm=&prefix=&attr=&nameInput=' + codigoCurso.toUpperCase();
@@ -183,42 +183,44 @@ async function obtenerCursosAPartirDeSecciones(cursosGuardados: CursosGuardados)
 
   @returns Los cursos guardados por el usuario
 */
-async function obtenerCursosAPartirDeNRC(cursosGuardados: { [codigoCurso: string]: number }) {
-  const promesasCursosActualizados = Object.keys(cursosGuardados).map(nombreCurso => buscarCurso(nombreCurso));
-  const cursosActualizados = await Promise.all(promesasCursosActualizados);
-  const cursos: Curso[] = [];
-  cursosActualizados.map(curso => {
-    const valores: Curso[] = Object.values(curso);
-    if (valores && valores.length > 0) cursos.push(valores[0]);
-  });
-  cursos.forEach(curso => {
-    curso.secciones = curso.secciones.filter(seccion => cursosGuardados[curso.programa + curso.curso] === seccion.nrc);
-  });
-  return cursos;
-}
-
-
-/*
-  Función que obtiene la información de los cursos guardados por el usuario
-
-  @returns Los cursos guardados por el usuario
-*/
 export async function obtenerDatosCursosGuardados() {
   return obtenerCursosAPartirDeSecciones(obtenerCursosGuardados());
 }
 
-/*
-  Función que obtiene la información de los cursos guardados por el usuario en un plan
+export type ResultadoPlanCompartido = {
+  horario: Horario;
+  // Mensajes para los pares curso:NRC que no se pudieron cargar
+  noEncontrados: string[];
+};
 
-  @param planId El id del plan a obtener
-  @return Los cursos guardados por el usuario en el plan
+/*
+  Carga las secciones de un plan (codigoCurso → NRC) desde la API de oferta.
+  Nunca lanza errores: los cursos que no se encuentran o no se pueden consultar se reportan en noEncontrados.
+
+  @param plan El plan a cargar; si trae período, solo se aceptan secciones de ese período
 */
-export async function obtenerHorarioAPartirDePlan(planId: number) {
-  const cursos = await obtenerCursosAPartirDeNRC(obtenerPlanGuardado(planId));
-  const cursosASeccion: Seccion[] = [];
-  cursos.forEach(curso => {
-    if (curso && curso.secciones.length > 0) cursosASeccion.push(curso.secciones[0])
-  })
-  const horario = new Horario(1,cursosASeccion);
-  return horario;
+export async function obtenerHorarioDePlanCompartido(plan: PlanCompartido): Promise<ResultadoPlanCompartido> {
+  const resultados = await Promise.all(Object.entries(plan.cursos).map(async ([codigoCurso, nrc]) => {
+    try {
+      const cursos = await buscarCurso(codigoCurso, plan.periodo ?? '');
+      const curso = cursos[codigoCurso];
+      const candidatas = (curso?.secciones ?? []).filter(seccion => seccion.nrc === nrc);
+      if (candidatas.length === 0) {
+        const enPeriodo = plan.periodo ? ` en el período ${plan.periodo}` : '';
+        return { error: `No encontramos el NRC ${nrc} de ${codigoCurso}${enPeriodo}.` };
+      }
+      // Sin período, el mismo NRC puede repetirse en varios períodos: se usa el más reciente
+      candidatas.sort((a, b) => b.periodo.localeCompare(a.periodo));
+      return { seccion: candidatas[0] };
+    } catch {
+      return { error: `No pudimos consultar ${codigoCurso} en la oferta de cursos. Intenta de nuevo más tarde.` };
+    }
+  }));
+  const secciones: Seccion[] = [];
+  const noEncontrados: string[] = [];
+  resultados.forEach(resultado => {
+    if (resultado.seccion) secciones.push(resultado.seccion);
+    if (resultado.error) noEncontrados.push(resultado.error);
+  });
+  return { horario: new Horario(1, secciones), noEncontrados };
 }

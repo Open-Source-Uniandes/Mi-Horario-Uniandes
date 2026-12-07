@@ -34,17 +34,6 @@ export function eliminarPlanGuardado(planId: number) {
 }
 
 /*
-  Revisa si es posible crear un plan, un usuario puede tener máximo 5 planes
-*/
-export function esPosibleCrearPlan() {
-  if (typeof window !== "undefined") {
-    const planesGuardados = JSON.parse(localStorage.getItem("planes") || "{}");
-    return Object.keys(planesGuardados).length < 5;
-  }
-  return false;
-}
-
-/*
   Convierte un arreglo de secciones a un plan de la forma {codigoCurso: nrc}
 */
 function covertirSeccionesAPlan(secciones: Seccion[]) {
@@ -57,23 +46,25 @@ function covertirSeccionesAPlan(secciones: Seccion[]) {
 }
 
 /*
-  Guarda un plan en el localStorage
-*/
-export function guardarPlan({ secciones }: { secciones: Seccion[] | { [codigo: string]: string } }) {
-    if (typeof window !== "undefined") {
-        if (!localStorage.getItem("planes")) {
-            localStorage.setItem("planes", JSON.stringify({}));
-        }
-        const planesGuardados = JSON.parse(localStorage.getItem("planes") || "{}");
-        const planId = Object.keys(planesGuardados).length + 1;
-        let plan;
-        if (Array.isArray(secciones)) {
-            plan = covertirSeccionesAPlan(secciones);
-        } else {
-            plan = secciones;
-        }
-        planesGuardados[planId] = plan;
-        localStorage.setItem("planes", JSON.stringify(planesGuardados));
-    }
-}
+  Guarda un plan en el localStorage. No hay límite de planes: cada plan se abre desde su enlace
+  (/ver?plan=...), así que ya no depende de una página estática por id.
 
+  @returns El id asignado al plan, o null si no se pudo guardar
+*/
+export function guardarPlan({ secciones }: { secciones: Seccion[] | { [codigo: string]: string | number } }) {
+  if (typeof window === "undefined") return null;
+  const planesGuardados = obtenerPlanesGuardados();
+  // El siguiente id es el mayor existente + 1, para no sobrescribir planes después de eliminar uno
+  const planId = Object.keys(planesGuardados).reduce((maximo, id) => Math.max(maximo, Number(id) || 0), 0) + 1;
+  let plan: { [codigo: string]: number } = {};
+  if (Array.isArray(secciones)) {
+    plan = covertirSeccionesAPlan(secciones);
+  } else {
+    Object.entries(secciones).forEach(([codigo, nrc]) => {
+      plan[codigo.trim().toUpperCase()] = Number(String(nrc).trim());
+    });
+  }
+  planesGuardados[planId] = plan;
+  localStorage.setItem("planes", JSON.stringify(planesGuardados));
+  return planId;
+}

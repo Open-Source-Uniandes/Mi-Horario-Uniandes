@@ -1,18 +1,22 @@
 'use client'
-import { CalendarioConBloques } from "@/components/calendario";
+import { Calendario, CalendarioConBloques } from "@/components/calendario";
 import BotonPrimario from "@/components/BotonPrimario";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, BookmarkPlus, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock3, Info } from "lucide-react";
+import { AlertTriangle, ArrowRight, BookmarkPlus, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, Info } from "lucide-react";
 import Horario from "@/models/Horario";
 import { NavbarHorario } from "@/components/navbars";
-import { esPosibleCrearPlan, guardarPlan } from "@/services/almacenamiento/almacenamientoPlanes";
+import { guardarPlan } from "@/services/almacenamiento/almacenamientoPlanes";
 import { SidebarCursosConAtributos } from "@/components/sideBarCursosConAtributos";
 import { generarHorarios } from "@/services/operacionesSobreHorario";
 import { obtenerBloquesGuardados } from "@/services/almacenamiento/almacenamientoBloques";
 import BloqueTiempo from "@/models/BloqueTiempo";
 import Seccion from "@/models/Seccion";
-import { atributosEspeciales, obtenerSeccionesPorAtributoYPrograma, programasEspeciales } from "@/services/fetcher";
+import { atributosEspeciales, obtenerHorarioDePlanCompartido, obtenerSeccionesPorAtributoYPrograma, programasEspeciales, type ResultadoPlanCompartido } from "@/services/fetcher";
+import { decodificarPlan, type PlanCompartido } from "@/services/enlacePlanes";
+import BotonCopiarEnlace from "@/components/BotonCopiarEnlace";
+import { descargarComoTxt } from "@/services/descargadorDeHorarios";
 import { filtrarSeccionesQueColisionan } from "@/services/operacionesSobreHorario";
 import Spinner from "@/components/spinner";
 import Image from "next/image";
@@ -23,9 +27,160 @@ import {
 } from "@/services/almacenamiento/almacenamientoGrupos";
 
 /*
-  Página que muestra los horarios generados así como la opción de guardar un horario y ver cursos especiales que se ajustan
+  Página que muestra los horarios generados, o un plan compartido si la URL trae ?plan=curso:NRC,...
+  (ver src/services/enlacePlanes.ts). Se leen los parámetros en el cliente para que funcione con el export estático.
 */
 export default function Ver() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex flex-col dark:bg-page-dark"><NavbarHorario /><Spinner mensajeDeCarga="Cargando..." /></div>}>
+      <ContenidoVer />
+    </Suspense>
+  );
+}
+
+function ContenidoVer() {
+  const parametros = useSearchParams();
+  if (parametros.has("plan")) return <VistaPlanCompartido busqueda={parametros.toString()} />;
+  return <VerHorariosGenerados />;
+}
+
+/*
+  Convierte las secciones de un horario en un plan compartible { periodo, codigoCurso → NRC }
+*/
+function planDesdeHorario(horario: Horario) {
+  const cursos: { [codigoCurso: string]: number } = {};
+  horario.secciones.forEach((seccion) => {
+    cursos[seccion.curso.programa + seccion.curso.curso] = seccion.nrc;
+  });
+  const periodos = new Set(horario.secciones.map((seccion) => seccion.periodo));
+  return { periodo: periodos.size === 1 ? horario.secciones[0].periodo : null, cursos };
+}
+
+/*
+  Vista de un plan abierto desde un enlace. No necesita que el plan esté guardado en el navegador.
+
+  @param busqueda La parte de búsqueda de la URL
+*/
+function VistaPlanCompartido({ busqueda }: { busqueda: string }) {
+  const { plan, errores } = useMemo(() => decodificarPlan(busqueda), [busqueda]);
+  const [resultado, setResultado] = useState<ResultadoPlanCompartido | null>(null);
+  const [guardado, setGuardado] = useState(false);
+
+  useEffect(() => {
+    let efectoActivo = true;
+    setResultado(null);
+    setGuardado(false);
+    if (!plan) return;
+    obtenerHorarioDePlanCompartido(plan).then((datos) => {
+      if (efectoActivo) setResultado(datos);
+    });
+    return () => {
+      efectoActivo = false;
+    };
+  }, [plan]);
+
+  const horario = resultado?.horario;
+  const avisos = [...errores, ...(resultado?.noEncontrados ?? [])];
+
+  const handleGuardar = () => {
+    if (!horario) return;
+    guardarPlan({ secciones: horario.secciones });
+    setGuardado(true);
+  };
+  const handleDescargar = () => {
+    if (!horario) return;
+    const infoSecciones = horario.secciones.map((seccion) => seccion.curso.programa + seccion.curso.curso + " : " + seccion.nrc).join("\n");
+    descargarComoTxt(infoSecciones, "horario.txt");
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col dark:text-white dark:bg-page-dark">
+      <NavbarHorario />
+      {plan && !resultado && <Spinner mensajeDeCarga="Cargando plan compartido..." />}
+      {(!plan || (horario && horario.secciones.length === 0)) && (
+        <PlanNoDisponible plan={plan} avisos={avisos} />
+      )}
+      {horario && horario.secciones.length > 0 && (
+        <div className="pt-16 flex flex-1">
+          <main className="flex w-full flex-col">
+            {avisos.length > 0 && <AvisosPlan avisos={avisos} />}
+            <Calendario horario={horario} />
+            <div className="mx-2 mb-2 mt-auto flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:mx-4 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-300/10 dark:text-amber-200">
+                  <BookOpen size={19} aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Plan compartido · Total créditos</p>
+                  <p className="text-lg font-bold leading-tight text-slate-900 dark:text-white">{horario.creditosTotales}</p>
+                </div>
+              </div>
+              <BotonCopiarEnlace obtenerPlan={() => planDesdeHorario(horario)} className="w-full sm:w-auto" />
+              <button type="button" onClick={handleDescargar} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-slate-300 bg-white/80 px-4 text-sm font-semibold transition hover:border-amber-400 hover:bg-amber-50 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 sm:w-auto">
+                <Download size={16} aria-hidden="true" /> Descargar TXT
+              </button>
+              <BotonPrimario onClick={handleGuardar} disabled={guardado} className="w-full shrink-0 sm:w-auto">
+                <BookmarkPlus size={18} aria-hidden="true" />
+                {guardado ? "Guardado en tus planes" : "Guardar en mis planes"}
+              </BotonPrimario>
+            </div>
+          </main>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/*
+  Lista de avisos sobre partes del enlace que no se pudieron cargar
+*/
+function AvisosPlan({ avisos }: { avisos: string[] }) {
+  return (
+    <div role="alert" className="mx-2 mt-4 rounded-2xl bg-amber-50 p-4 text-sm leading-6 text-slate-700 dark:bg-amber-300/10 dark:text-slate-200 sm:mx-4">
+      <p className="flex items-center gap-2 font-semibold">
+        <AlertTriangle size={17} className="shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+        Parte del plan no se pudo cargar
+      </p>
+      <ul className="mt-1 list-disc pl-8">
+        {avisos.map((aviso) => <li key={aviso}>{aviso}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+/*
+  Mensaje cuando el enlace no trae un plan válido o ninguna de sus secciones existe
+*/
+function PlanNoDisponible({ plan, avisos }: { plan: PlanCompartido | null, avisos: string[] }) {
+  return (
+    <div className="flex flex-1 items-center justify-center px-4 pb-8 pt-20 sm:px-8">
+      <section className="w-full max-w-2xl p-2 text-center sm:p-4">
+        <Image src="/Mi-Horario-Uniandes/static/senecaSorprendida.svg" alt="" width={132} height={132} className="mx-auto" />
+        <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+          {plan ? "No encontramos las secciones de este plan" : "Este enlace de plan no es válido"}
+        </h1>
+        <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600 dark:text-slate-300">
+          {plan
+            ? "Puede que los NRC sean de otro período o que ya no estén en la oferta de cursos. Pide a quien te lo compartió un enlace actualizado."
+            : "Revisa que el enlace esté completo. Debe verse como /ver?periodo=202620&plan=ISIS1105:73493,MATE1214:68925."}
+        </p>
+        {avisos.length > 0 && (
+          <ul className="mx-auto mt-4 max-w-xl list-disc rounded-2xl bg-amber-50 p-4 pl-8 text-left text-sm leading-6 text-slate-700 dark:bg-amber-300/10 dark:text-slate-200">
+            {avisos.map((aviso) => <li key={aviso}>{aviso}</li>)}
+          </ul>
+        )}
+        <Link href="/planear/cursos" className="primary-action mx-auto mt-5 min-h-12 w-fit rounded-2xl px-5 py-3">
+          Armar mi propio horario <ArrowRight size={17} />
+        </Link>
+      </section>
+    </div>
+  );
+}
+
+/*
+  Horarios generados a partir de la planeación guardada, con la opción de guardar un horario y ver cursos especiales que se ajustan
+*/
+function VerHorariosGenerados() {
   const [horariosGenerados, setHorariosGenerados] = useState<Horario[]>([]);
   const [indiceHorario, setIndiceHorario] = useState(0);
   const [bloquesUsuario, setBloquesUsuario] = useState<{ [titulo: string]: BloqueTiempo[] }>({});
@@ -209,6 +364,7 @@ function PanelHorario({ horariosGenerados, indiceHorario, bloquesUsuario, grupos
               <ChevronRight size={19} aria-hidden="true" />
             </button>
           </div>
+          <BotonCopiarEnlace obtenerPlan={() => planDesdeHorario(horariosGenerados[indiceHorario])} className="w-full shrink-0 sm:w-auto" />
           <BotonGuardarPlan horariosGenerados={horariosGenerados} indiceHorario={indiceHorario} />
       </div>
     </main>
@@ -223,12 +379,8 @@ function PanelHorario({ horariosGenerados, indiceHorario, bloquesUsuario, grupos
 */
 function BotonGuardarPlan({ horariosGenerados, indiceHorario }: { horariosGenerados: Horario[], indiceHorario: number }) {
   const handleClic = () => {
-    if (esPosibleCrearPlan()) {
-      guardarPlan({ secciones: horariosGenerados[indiceHorario].secciones });
-      alert("Plan guardado exitosamente");
-    } else {
-      alert("Ya tienes 5 planes guardados, elimina uno para poder guardar otro");
-    }
+    guardarPlan({ secciones: horariosGenerados[indiceHorario].secciones });
+    alert("Plan guardado exitosamente");
   };
   return (
     <BotonPrimario onClick={handleClic} className="w-full shrink-0 sm:w-auto">

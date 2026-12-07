@@ -1,50 +1,25 @@
 'use client'
-import { Calendario } from "@/components/calendario";
 import { NavbarHorario } from "@/components/navbars";
-import Horario from "@/models/Horario";
-import { obtenerHorarioAPartirDePlan } from "@/services/fetcher";
-import { useEffect, useState } from "react";
-import { descargarComoTxt } from "@/services/descargadorDeHorarios";
 import Spinner from "@/components/spinner";
-import { Download } from "lucide-react";
-import BotonPrimario from "@/components/BotonPrimario";
+import { obtenerPlanGuardado } from "@/services/almacenamiento/almacenamientoPlanes";
+import { codificarPlan } from "@/services/enlacePlanes";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 /*
-  Este componente se encarga de mostrar el horario de un plan guardado y permitir al usuario descargarlo como txt
+  Ruta antigua de los planes guardados (/editar/1 … /editar/5). Los planes ahora se abren desde
+  su enlace en /ver?plan=..., así que esta página solo redirige para no romper enlaces viejos.
 */
 export default function Editar({ params }: { params: { planId: string } }) {
-  const [horario, setHorario] = useState<Horario>(new Horario(0, []));
-  const [cargando, setCargando] = useState(false);
+  const router = useRouter();
   useEffect(() => {
-    async function obtenerPlan() {
-      setCargando(true);
-      setHorario(await obtenerHorarioAPartirDePlan(Number(params.planId)));
-      setCargando(false);
-    }
-    obtenerPlan();
-  }, [params.planId]);
-  const handleDescargar = () => {
-    const infoSecciones = horario.secciones.map(seccion => seccion.curso.programa + seccion.curso.curso + " : " + seccion.nrc).join("\n");
-    descargarComoTxt(infoSecciones, "horario.txt");
-  };
+    const plan = obtenerPlanGuardado(Number(params.planId));
+    router.replace(plan ? `/ver?${codificarPlan({ cursos: plan })}` : "/planear/planes");
+  }, [params.planId, router]);
   return (
     <div className="min-h-screen flex flex-col dark:bg-page-dark">
       <NavbarHorario />
-      {cargando ? <Spinner mensajeDeCarga="Cargando horario" /> :
-        <div className="pt-16 flex flex-1">
-          <main className="w-full flex flex-col justify-between">
-            <Calendario horario={horario} />
-            <div className="flex justify-center p-4">
-              <BotonPrimario
-                onClick={handleDescargar}
-              >
-                <Download size={18} aria-hidden="true" />
-                Descargar como TXT
-              </BotonPrimario>
-            </div>
-          </main>
-        </div>
-    }
+      <Spinner mensajeDeCarga="Abriendo plan" />
     </div>
-  )
+  );
 }

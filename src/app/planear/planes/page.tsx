@@ -1,5 +1,7 @@
 "use client";
-import { obtenerPlanesGuardados, eliminarPlanGuardado, esPosibleCrearPlan, guardarPlan } from "@/services/almacenamiento/almacenamientoPlanes";
+import { obtenerPlanesGuardados, eliminarPlanGuardado, guardarPlan } from "@/services/almacenamiento/almacenamientoPlanes";
+import { codificarPlan } from "@/services/enlacePlanes";
+import BotonCopiarEnlace from "@/components/BotonCopiarEnlace";
 import { cargarComoTxt } from "@/services/descargadorDeHorarios";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -80,7 +82,8 @@ function Plan({ planId, cursos, setPlanes }: { planId: number, cursos: { [codigo
       <div className="flex flex-col gap-3 p-4 sm:flex-row">
         <CursosDelPlan cursos={cursos} />
         <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
-          <BotonVerPlan planId={planId} />
+          <BotonVerPlan cursos={cursos} />
+          <BotonCopiarEnlace obtenerPlan={() => ({ cursos })} className="flex-1 sm:flex-none" />
           <BotonEliminarPlan planId={planId} funcionEliminar={handleEliminar} />
         </div>
       </div>
@@ -89,13 +92,13 @@ function Plan({ planId, cursos, setPlanes }: { planId: number, cursos: { [codigo
 }
 
 /*
-  Botón para ver un plan guardado
+  Botón para ver un plan guardado; abre la vista del plan desde su enlace
 
-  @param planId id del plan
+  @param cursos cursos del plan
 */
-function BotonVerPlan({ planId }: { planId: number }) {
+function BotonVerPlan({ cursos }: { cursos: { [codigoCurso: string]: number } }) {
   return (
-    <Link href={`/editar/${planId}`} className="primary-action flex-1 px-4 sm:flex-none">
+    <Link href={`/ver?${codificarPlan({ cursos })}`} className="primary-action flex-1 px-4 sm:flex-none">
       Ver plan <ArrowUpRight size={15} />
     </Link>
   )
@@ -160,13 +163,9 @@ function BotonImportarTxt() {
           const [curso, nrc] = linea.split(":");
           secciones[curso.trim()] = nrc.trim();
         }
-        if (esPosibleCrearPlan()) {
-          guardarPlan({ secciones: secciones });
-          alert("Plan importado exitosamente");
-          window.location.reload();
-        } else {
-          alert("Ya tienes 5 planes guardados, elimina uno para poder guardar otro");
-        }
+        guardarPlan({ secciones: secciones });
+        alert("Plan importado exitosamente");
+        window.location.reload();
       } catch (error) {
         console.error("Error al importar archivo:", error);
         alert("Ocurrió un error al importar el archivo.");
