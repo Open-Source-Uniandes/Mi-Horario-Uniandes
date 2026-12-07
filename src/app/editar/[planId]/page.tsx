@@ -14,7 +14,7 @@ export default function Editar({ params }: { params: { planId: string } }) {
   const router = useRouter();
   useEffect(() => {
     const plan = obtenerPlanGuardado(Number(params.planId));
-    router.replace(plan ? `/ver?${codificarPlan({ cursos: plan })}` : "/planear/planes");
+    router.replace(plan ? `/ver?${codificarPlan(plan)}` : "/planear/planes");
   }, [params.planId, router]);
   return (
     <div className="min-h-screen flex flex-col dark:bg-page-dark">

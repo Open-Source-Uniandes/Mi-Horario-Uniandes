@@ -55,3 +55,46 @@ describe("enlace de planes", () => {
     assert.equal(errores.length, 1);
   });
 });
+
+describe("planes guardados", () => {
+  const { buscarPlanGuardadoIgual, normalizarPlanGuardado, normalizarPlanesGuardados } = require("../.test-dist/enlacePlanes.js");
+
+  it("lee el formato con período y el formato anterior sin período", () => {
+    assert.deepEqual(normalizarPlanGuardado({ periodo: "202710", cursos: { isis4220: "86339" } }), {
+      periodo: "202710",
+      cursos: { ISIS4220: 86339 },
+    });
+    assert.deepEqual(normalizarPlanGuardado({ ISIS4220: "86339", MATE1214: 68925 }), {
+      periodo: null,
+      cursos: { ISIS4220: 86339, MATE1214: 68925 },
+    });
+    assert.deepEqual(normalizarPlanGuardado({ periodo: "abc", cursos: { ISIS4220: 86339 } }).periodo, null);
+  });
+
+  it("descarta planes sin cursos válidos", () => {
+    assert.equal(normalizarPlanGuardado(null), null);
+    assert.equal(normalizarPlanGuardado({ periodo: "202710", cursos: {} }), null);
+    assert.deepEqual(Object.keys(normalizarPlanesGuardados({ 1: { MATE1214: 1 }, 2: "x", 3: {} })), ["1"]);
+    assert.deepEqual(normalizarPlanesGuardados("no es un objeto"), {});
+  });
+
+  const guardados = normalizarPlanesGuardados({
+    1: { MATE1214: 68925 },
+    3: { periodo: "202710", cursos: { ISIS4220: "86339", isis4232: 86703 } },
+  });
+
+  it("reconoce un plan propio aunque cambien el orden, las mayúsculas o el tipo del NRC", () => {
+    assert.equal(buscarPlanGuardadoIgual(guardados, { cursos: { ISIS4232: "86703", ISIS4220: 86339 } }), "3");
+    assert.equal(buscarPlanGuardadoIgual(guardados, { periodo: "202710", cursos: { ISIS4220: 86339, ISIS4232: 86703 } }), "3");
+    // Un plan anterior sin período coincide con un enlace que sí lo trae
+    assert.equal(buscarPlanGuardadoIgual(guardados, { periodo: "202620", cursos: { MATE1214: 68925 } }), "1");
+  });
+
+  it("trata como compartido un plan con otros NRC, otros cursos u otro período", () => {
+    assert.equal(buscarPlanGuardadoIgual(guardados, { cursos: { ISIS4220: 86339, ISIS4232: 11111 } }), null);
+    assert.equal(buscarPlanGuardadoIgual(guardados, { cursos: { ISIS4220: 86339 } }), null);
+    assert.equal(buscarPlanGuardadoIgual(guardados, { cursos: { MATE1214: 68925, ISIS4220: 86339 } }), null);
+    assert.equal(buscarPlanGuardadoIgual(guardados, { periodo: "202620", cursos: { ISIS4220: 86339, ISIS4232: 86703 } }), null);
+    assert.equal(buscarPlanGuardadoIgual({}, { cursos: { MATE1214: 68925 } }), null);
+  });
+});

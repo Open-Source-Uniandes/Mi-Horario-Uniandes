@@ -1,6 +1,6 @@
 "use client";
 import { obtenerPlanesGuardados, eliminarPlanGuardado, guardarPlan } from "@/services/almacenamiento/almacenamientoPlanes";
-import { codificarPlan } from "@/services/enlacePlanes";
+import { codificarPlan, type PlanGuardado } from "@/services/enlacePlanes";
 import BotonCopiarEnlace from "@/components/BotonCopiarEnlace";
 import { cargarComoTxt } from "@/services/descargadorDeHorarios";
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { ArrowUpRight, FileUp, FolderOpen, Trash2 } from "lucide-react";
   Página que muestra los planes que el usuario ha guardado
 */
 export default function Planes() {
-  const [planes, setPlanes] = useState<{ [planId: string]: { [codigoCurso: string]: number } }>({});
+  const [planes, setPlanes] = useState<{ [planId: string]: PlanGuardado }>({});
   useEffect(() => {
     setPlanes(obtenerPlanesGuardados());
   }, []);
@@ -44,11 +44,11 @@ export default function Planes() {
         </div>
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
-          {Object.entries(planes).map(([planId, cursos]) => (
+          {Object.entries(planes).map(([planId, plan]) => (
             <Plan
               key={planId}
               planId={Number(planId)}
-              cursos={cursos}
+              plan={plan}
               setPlanes={setPlanes}
             />
           ))}
@@ -62,10 +62,10 @@ export default function Planes() {
   Componente que muestra un plan guardado por el usuario
 
   @param planId id del plan
-  @param cursos cursos del plan
+  @param plan período y cursos del plan
   @param setPlanes función para actualizar los planes
 */
-function Plan({ planId, cursos, setPlanes }: { planId: number, cursos: { [codigoCurso: string]: number }, setPlanes: (planes: { [planId: string]: { [codigoCurso: string]: number } }) => void }) {
+function Plan({ planId, plan, setPlanes }: { planId: number, plan: PlanGuardado, setPlanes: (planes: { [planId: string]: PlanGuardado }) => void }) {
   const handleEliminar = () => {
     eliminarPlanGuardado(planId);
     setPlanes(obtenerPlanesGuardados());
@@ -76,14 +76,15 @@ function Plan({ planId, cursos, setPlanes }: { planId: number, cursos: { [codigo
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-amber-800 dark:text-amber-200">Horario guardado</p>
           <h2 className="mt-1 text-xl font-bold">Plan {planId}</h2>
+          {plan.periodo && <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">Período {plan.periodo}</p>}
         </div>
         <FolderOpen className="text-amber-800 dark:text-amber-200" size={21} />
       </header>
       <div className="flex flex-col gap-3 p-4 sm:flex-row">
-        <CursosDelPlan cursos={cursos} />
+        <CursosDelPlan cursos={plan.cursos} />
         <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
-          <BotonVerPlan cursos={cursos} />
-          <BotonCopiarEnlace obtenerPlan={() => ({ cursos })} className="flex-1 sm:flex-none" />
+          <BotonVerPlan plan={plan} />
+          <BotonCopiarEnlace obtenerPlan={() => plan} className="flex-1 sm:flex-none" />
           <BotonEliminarPlan planId={planId} funcionEliminar={handleEliminar} />
         </div>
       </div>
@@ -94,11 +95,11 @@ function Plan({ planId, cursos, setPlanes }: { planId: number, cursos: { [codigo
 /*
   Botón para ver un plan guardado; abre la vista del plan desde su enlace
 
-  @param cursos cursos del plan
+  @param plan período y cursos del plan
 */
-function BotonVerPlan({ cursos }: { cursos: { [codigoCurso: string]: number } }) {
+function BotonVerPlan({ plan }: { plan: PlanGuardado }) {
   return (
-    <Link href={`/ver?${codificarPlan({ cursos })}`} className="primary-action flex-1 px-4 sm:flex-none">
+    <Link href={`/ver?${codificarPlan(plan)}`} className="primary-action flex-1 px-4 sm:flex-none">
       Ver plan <ArrowUpRight size={15} />
     </Link>
   )

@@ -4,10 +4,10 @@ import BotonPrimario from "@/components/BotonPrimario";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, BookmarkPlus, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, Info } from "lucide-react";
+import { AlertTriangle, ArrowRight, BookmarkCheck, BookmarkPlus, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, Info } from "lucide-react";
 import Horario from "@/models/Horario";
 import { NavbarHorario } from "@/components/navbars";
-import { guardarPlan } from "@/services/almacenamiento/almacenamientoPlanes";
+import { completarPeriodoPlan, guardarPlan, obtenerPlanesGuardados } from "@/services/almacenamiento/almacenamientoPlanes";
 import { SidebarCursosConAtributos } from "@/components/sideBarCursosConAtributos";
 import { generarHorarios } from "@/services/operacionesSobreHorario";
 import { LIMITE_HORARIOS } from "@/services/generacionHorarios";
@@ -15,7 +15,7 @@ import { obtenerBloquesGuardados } from "@/services/almacenamiento/almacenamient
 import BloqueTiempo from "@/models/BloqueTiempo";
 import Seccion from "@/models/Seccion";
 import { atributosEspeciales, obtenerHorarioDePlanCompartido, obtenerSeccionesPorAtributoYPrograma, programasEspeciales, type ResultadoPlanCompartido } from "@/services/fetcher";
-import { decodificarPlan, type PlanCompartido } from "@/services/enlacePlanes";
+import { buscarPlanGuardadoIgual, decodificarPlan, type PlanCompartido } from "@/services/enlacePlanes";
 import BotonCopiarEnlace from "@/components/BotonCopiarEnlace";
 import { descargarComoTxt } from "@/services/descargadorDeHorarios";
 import { filtrarSeccionesQueColisionan } from "@/services/operacionesSobreHorario";
@@ -58,19 +58,21 @@ function planDesdeHorario(horario: Horario) {
 }
 
 /*
-  Vista de un plan abierto desde un enlace. No necesita que el plan esté guardado en el navegador.
+  Vista de un plan abierto desde un enlace. No necesita que el plan esté guardado en el navegador;
+  si lo está, se muestra como plan propio ("Plan N") y no se ofrece guardarlo otra vez.
 
   @param busqueda La parte de búsqueda de la URL
 */
 function VistaPlanCompartido({ busqueda }: { busqueda: string }) {
   const { plan, errores } = useMemo(() => decodificarPlan(busqueda), [busqueda]);
   const [resultado, setResultado] = useState<ResultadoPlanCompartido | null>(null);
-  const [guardado, setGuardado] = useState(false);
+  // Id del plan guardado en este navegador con los mismos cursos y NRC, o null si es de otra persona
+  const [planPropioId, setPlanPropioId] = useState<string | null>(null);
 
   useEffect(() => {
     let efectoActivo = true;
     setResultado(null);
-    setGuardado(false);
+    setPlanPropioId(plan ? buscarPlanGuardadoIgual(obtenerPlanesGuardados(), plan) : null);
     if (!plan) return;
     obtenerHorarioDePlanCompartido(plan).then((datos) => {
       if (efectoActivo) setResultado(datos);
@@ -81,12 +83,20 @@ function VistaPlanCompartido({ busqueda }: { busqueda: string }) {
   }, [plan]);
 
   const horario = resultado?.horario;
+
+  // Los planes guardados antes de que se guardara el período lo obtienen de las secciones cargadas
+  useEffect(() => {
+    if (!planPropioId || !horario || horario.secciones.length === 0) return;
+    const { periodo } = planDesdeHorario(horario);
+    if (periodo) completarPeriodoPlan(planPropioId, periodo);
+  }, [planPropioId, horario]);
+
   const avisos = [...errores, ...(resultado?.noEncontrados ?? [])];
 
   const handleGuardar = () => {
     if (!horario) return;
-    guardarPlan({ secciones: horario.secciones });
-    setGuardado(true);
+    const planId = guardarPlan({ secciones: horario.secciones });
+    if (planId !== null) setPlanPropioId(String(planId));
   };
   const handleDescargar = () => {
     if (!horario) return;
@@ -97,7 +107,7 @@ function VistaPlanCompartido({ busqueda }: { busqueda: string }) {
   return (
     <div className="min-h-screen flex flex-col dark:text-white dark:bg-page-dark">
       <NavbarHorario />
-      {plan && !resultado && <Spinner mensajeDeCarga="Cargando plan compartido..." />}
+      {plan && !resultado && <Spinner mensajeDeCarga="Cargando plan..." />}
       {(!plan || (horario && horario.secciones.length === 0)) && (
         <PlanNoDisponible plan={plan} avisos={avisos} />
       )}
@@ -112,7 +122,7 @@ function VistaPlanCompartido({ busqueda }: { busqueda: string }) {
                   <BookOpen size={19} aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Plan compartido · Total créditos</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{planPropioId ? `Plan ${planPropioId}` : "Plan compartido"} · Total créditos</p>
                   <p className="text-lg font-bold leading-tight text-slate-900 dark:text-white">{horario.creditosTotales}</p>
                 </div>
               </div>
@@ -120,10 +130,17 @@ function VistaPlanCompartido({ busqueda }: { busqueda: string }) {
               <button type="button" onClick={handleDescargar} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-slate-300 bg-white/80 px-4 text-sm font-semibold transition hover:border-amber-400 hover:bg-amber-50 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 sm:w-auto">
                 <Download size={16} aria-hidden="true" /> Descargar TXT
               </button>
-              <BotonPrimario onClick={handleGuardar} disabled={guardado} className="w-full shrink-0 sm:w-auto">
-                <BookmarkPlus size={18} aria-hidden="true" />
-                {guardado ? "Guardado en tus planes" : "Guardar en mis planes"}
-              </BotonPrimario>
+              {planPropioId ? (
+                <Link href="/planear/planes" className="primary-action w-full shrink-0 sm:w-auto">
+                  <BookmarkCheck size={18} aria-hidden="true" />
+                  Ver mis planes
+                </Link>
+              ) : (
+                <BotonPrimario onClick={handleGuardar} className="w-full shrink-0 sm:w-auto">
+                  <BookmarkPlus size={18} aria-hidden="true" />
+                  Guardar en mis planes
+                </BotonPrimario>
+              )}
             </div>
           </main>
         </div>
