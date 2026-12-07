@@ -7,7 +7,7 @@ import Link from "next/link";
 import { AlertTriangle, ArrowRight, BookmarkCheck, BookmarkPlus, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, Info } from "lucide-react";
 import Horario from "@/models/Horario";
 import { NavbarHorario } from "@/components/navbars";
-import { guardarPlan, obtenerPlanesGuardados } from "@/services/almacenamiento/almacenamientoPlanes";
+import { completarPeriodoPlan, guardarPlan, obtenerPlanesGuardados } from "@/services/almacenamiento/almacenamientoPlanes";
 import { SidebarCursosConAtributos } from "@/components/sideBarCursosConAtributos";
 import { generarHorarios } from "@/services/operacionesSobreHorario";
 import { LIMITE_HORARIOS } from "@/services/generacionHorarios";
@@ -72,7 +72,7 @@ function VistaPlanCompartido({ busqueda }: { busqueda: string }) {
   useEffect(() => {
     let efectoActivo = true;
     setResultado(null);
-    setPlanPropioId(plan ? buscarPlanGuardadoIgual(obtenerPlanesGuardados(), plan.cursos) : null);
+    setPlanPropioId(plan ? buscarPlanGuardadoIgual(obtenerPlanesGuardados(), plan) : null);
     if (!plan) return;
     obtenerHorarioDePlanCompartido(plan).then((datos) => {
       if (efectoActivo) setResultado(datos);
@@ -83,6 +83,14 @@ function VistaPlanCompartido({ busqueda }: { busqueda: string }) {
   }, [plan]);
 
   const horario = resultado?.horario;
+
+  // Los planes guardados antes de que se guardara el período lo obtienen de las secciones cargadas
+  useEffect(() => {
+    if (!planPropioId || !horario || horario.secciones.length === 0) return;
+    const { periodo } = planDesdeHorario(horario);
+    if (periodo) completarPeriodoPlan(planPropioId, periodo);
+  }, [planPropioId, horario]);
+
   const avisos = [...errores, ...(resultado?.noEncontrados ?? [])];
 
   const handleGuardar = () => {

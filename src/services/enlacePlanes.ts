@@ -113,23 +113,62 @@ export function crearEnlacePlan(origen: string, plan: { periodo?: string | null;
   return `${origen}${RUTA_VER}?${codificarPlan(plan)}`;
 }
 
+export type PlanGuardado = {
+  periodo: string | null;
+  cursos: { [codigoCurso: string]: number };
+};
+
+function esObjeto(valor: unknown): valor is { [clave: string]: unknown } {
+  return typeof valor === "object" && valor !== null && !Array.isArray(valor);
+}
+
 /*
-  Busca entre los planes guardados uno con los mismos cursos y NRC (sin importar el período ni el orden).
+  Lee un plan del localStorage. Acepta el formato actual { periodo, cursos } y el anterior,
+  que era solo { codigoCurso: nrc } (sin período).
+
+  @returns El plan normalizado, o null si no tiene ningún curso válido
+*/
+export function normalizarPlanGuardado(valor: unknown): PlanGuardado | null {
+  if (!esObjeto(valor)) return null;
+  const formatoActual = esObjeto(valor.cursos);
+  const cursosCrudos = (formatoActual ? valor.cursos : valor) as { [codigoCurso: string]: number | string };
+  const cursos = normalizarCursos(cursosCrudos);
+  if (Object.keys(cursos).length === 0) return null;
+  const periodo = formatoActual && typeof valor.periodo === "string" && PATRON_PERIODO.test(valor.periodo) ? valor.periodo : null;
+  return { periodo, cursos };
+}
+
+/*
+  Normaliza todos los planes guardados, descartando los que no tienen cursos válidos
+*/
+export function normalizarPlanesGuardados(datos: unknown) {
+  const planes: { [planId: string]: PlanGuardado } = {};
+  if (!esObjeto(datos)) return planes;
+  Object.entries(datos).forEach(([planId, valor]) => {
+    const plan = normalizarPlanGuardado(valor);
+    if (plan) planes[planId] = plan;
+  });
+  return planes;
+}
+
+/*
+  Busca entre los planes guardados uno con los mismos cursos y NRC, sin importar el orden.
+  Si ambos tienen período y es distinto, no son el mismo plan.
   Sirve para saber si un enlace abre un plan propio o uno compartido por otra persona.
 
   @returns El id del plan guardado, o null si ninguno coincide
 */
 export function buscarPlanGuardadoIgual(
-  planesGuardados: { [planId: string]: { [codigoCurso: string]: number | string } },
-  cursos: { [codigoCurso: string]: number | string },
+  planesGuardados: { [planId: string]: PlanGuardado },
+  plan: { periodo?: string | null; cursos: { [codigoCurso: string]: number | string } },
 ) {
-  const buscado = normalizarCursos(cursos);
+  const buscado = normalizarCursos(plan.cursos);
   const codigos = Object.keys(buscado);
-  for (const [planId, cursosGuardados] of Object.entries(planesGuardados)) {
-    const guardado = normalizarCursos(cursosGuardados ?? {});
+  for (const [planId, guardado] of Object.entries(planesGuardados)) {
+    if (plan.periodo && guardado.periodo && plan.periodo !== guardado.periodo) continue;
     if (
-      Object.keys(guardado).length === codigos.length &&
-      codigos.every((codigo) => guardado[codigo] === buscado[codigo])
+      Object.keys(guardado.cursos).length === codigos.length &&
+      codigos.every((codigo) => guardado.cursos[codigo] === buscado[codigo])
     ) {
       return planId;
     }
