@@ -31,7 +31,8 @@ export interface ProfesorAPI {
   Interfaz de una sección de un curso
 */
 export interface SeccionAPI {
-  nrc: number;
+  // Llega como texto, por ejemplo "86339"
+  nrc: string;
   section: string;
   title: string;
   maxenrol: number;
