@@ -112,3 +112,27 @@ export function decodificarPlan(busqueda: string | URLSearchParams): ResultadoDe
 export function crearEnlacePlan(origen: string, plan: { periodo?: string | null; cursos: { [codigoCurso: string]: number | string } }) {
   return `${origen}${RUTA_VER}?${codificarPlan(plan)}`;
 }
+
+/*
+  Busca entre los planes guardados uno con los mismos cursos y NRC (sin importar el período ni el orden).
+  Sirve para saber si un enlace abre un plan propio o uno compartido por otra persona.
+
+  @returns El id del plan guardado, o null si ninguno coincide
+*/
+export function buscarPlanGuardadoIgual(
+  planesGuardados: { [planId: string]: { [codigoCurso: string]: number | string } },
+  cursos: { [codigoCurso: string]: number | string },
+) {
+  const buscado = normalizarCursos(cursos);
+  const codigos = Object.keys(buscado);
+  for (const [planId, cursosGuardados] of Object.entries(planesGuardados)) {
+    const guardado = normalizarCursos(cursosGuardados ?? {});
+    if (
+      Object.keys(guardado).length === codigos.length &&
+      codigos.every((codigo) => guardado[codigo] === buscado[codigo])
+    ) {
+      return planId;
+    }
+  }
+  return null;
+}

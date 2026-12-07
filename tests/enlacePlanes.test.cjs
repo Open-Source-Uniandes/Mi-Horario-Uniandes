@@ -55,3 +55,22 @@ describe("enlace de planes", () => {
     assert.equal(errores.length, 1);
   });
 });
+
+describe("buscarPlanGuardadoIgual", () => {
+  const { buscarPlanGuardadoIgual } = require("../.test-dist/enlacePlanes.js");
+  const guardados = {
+    1: { MATE1214: 68925 },
+    3: { ISIS4220: "86339", isis4232: 86703 },
+  };
+
+  it("reconoce un plan propio aunque cambien el orden, las mayúsculas o el tipo del NRC", () => {
+    assert.equal(buscarPlanGuardadoIgual(guardados, { ISIS4232: "86703", ISIS4220: 86339 }), "3");
+  });
+
+  it("trata como compartido un plan con otros NRC o con cursos de más o de menos", () => {
+    assert.equal(buscarPlanGuardadoIgual(guardados, { ISIS4220: 86339, ISIS4232: 11111 }), null);
+    assert.equal(buscarPlanGuardadoIgual(guardados, { ISIS4220: 86339 }), null);
+    assert.equal(buscarPlanGuardadoIgual(guardados, { MATE1214: 68925, ISIS4220: 86339 }), null);
+    assert.equal(buscarPlanGuardadoIgual({}, { MATE1214: 68925 }), null);
+  });
+});
