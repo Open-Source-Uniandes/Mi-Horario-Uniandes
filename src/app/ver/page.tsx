@@ -10,6 +10,7 @@ import { NavbarHorario } from "@/components/navbars";
 import { guardarPlan } from "@/services/almacenamiento/almacenamientoPlanes";
 import { SidebarCursosConAtributos } from "@/components/sideBarCursosConAtributos";
 import { generarHorarios } from "@/services/operacionesSobreHorario";
+import { LIMITE_HORARIOS } from "@/services/generacionHorarios";
 import { obtenerBloquesGuardados } from "@/services/almacenamiento/almacenamientoBloques";
 import BloqueTiempo from "@/models/BloqueTiempo";
 import Seccion from "@/models/Seccion";
@@ -187,16 +188,18 @@ function VerHorariosGenerados() {
   const [cargando, setCargando] = useState(false);
   const [verNombreCurso, setVerNombreCurso] = useState(true);
   const [grupos, setGrupos] = useState<GrupoCurso[]>([]);
+  const [limiteAlcanzado, setLimiteAlcanzado] = useState(false);
   useEffect(() => {
     let efectoActivo = true;
 
     async function obtenerHorarios() {
       setCargando(true);
-      const horarios = await generarHorarios();
+      const { horarios, limiteAlcanzado } = await generarHorarios();
       if (!efectoActivo) return;
       setBloquesUsuario(obtenerBloquesGuardados());
       setGrupos(obtenerGruposGuardados());
       setHorariosGenerados(horarios);
+      setLimiteAlcanzado(limiteAlcanzado);
       setCargando(false);
     }
 
@@ -246,7 +249,7 @@ function VerHorariosGenerados() {
           <SidebarCursosConAtributos>
             <CursosPorAtributo horario={horariosGenerados[indiceHorario]} verNombreCurso={verNombreCurso} setVerNombreCurso={setVerNombreCurso} />
           </SidebarCursosConAtributos>
-          <PanelHorario horariosGenerados={horariosGenerados} indiceHorario={indiceHorario} bloquesUsuario={bloquesUsuario} grupos={grupos} verNombreCurso={verNombreCurso} anteriorHorario={anteriorHorario} siguienteHorario={siguienteHorario} />
+          <PanelHorario horariosGenerados={horariosGenerados} limiteAlcanzado={limiteAlcanzado} indiceHorario={indiceHorario} bloquesUsuario={bloquesUsuario} grupos={grupos} verNombreCurso={verNombreCurso} anteriorHorario={anteriorHorario} siguienteHorario={siguienteHorario} />
         </div>
       }
       {!cargando && horariosGenerados.length === 0 && <NoHayHorarios />}
@@ -334,7 +337,7 @@ function NoHayHorarios() {
   @param indiceHorario índice del horario a mostrar
   @param bloquesUsuario bloques de tiempo guardados por el usuario
 */
-function PanelHorario({ horariosGenerados, indiceHorario, bloquesUsuario, grupos, verNombreCurso, anteriorHorario, siguienteHorario }: { horariosGenerados: Horario[], indiceHorario: number, bloquesUsuario: { [titulo: string]: BloqueTiempo[] }, grupos: GrupoCurso[], verNombreCurso?: boolean, anteriorHorario: () => void, siguienteHorario: () => void }) {
+function PanelHorario({ horariosGenerados, limiteAlcanzado, indiceHorario, bloquesUsuario, grupos, verNombreCurso, anteriorHorario, siguienteHorario }: { horariosGenerados: Horario[], limiteAlcanzado: boolean, indiceHorario: number, bloquesUsuario: { [titulo: string]: BloqueTiempo[] }, grupos: GrupoCurso[], verNombreCurso?: boolean, anteriorHorario: () => void, siguienteHorario: () => void }) {
   const creditosTotales = horariosGenerados[indiceHorario]?.creditosTotales ?? 0;
 
   return (
@@ -342,6 +345,12 @@ function PanelHorario({ horariosGenerados, indiceHorario, bloquesUsuario, grupos
       <div>
         <CalendarioConBloques horario={horariosGenerados[indiceHorario]} bloquesUsuario={bloquesUsuario} grupos={grupos} verNombreCurso={verNombreCurso ?? false} />
       </div>
+      {limiteAlcanzado && (
+        <p role="status" className="mx-2 mt-4 flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm leading-6 text-slate-700 dark:bg-amber-300/10 dark:text-slate-200 sm:mx-4">
+          <Info size={17} className="mt-1 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+          Hay más de {LIMITE_HORARIOS.toLocaleString("es-CO")} horarios posibles, así que te mostramos una muestra variada de {horariosGenerados.length.toLocaleString("es-CO")}, ordenada según tus criterios. Agrega bloques de tiempo o quita secciones para ver opciones más precisas.
+        </p>
+      )}
       <div className="mx-2 mb-2 mt-auto flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:mx-4 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-300/10 dark:text-amber-200">
@@ -358,7 +367,7 @@ function PanelHorario({ horariosGenerados, indiceHorario, bloquesUsuario, grupos
             </button>
             <div className="flex items-center gap-2 px-1 text-sm text-slate-600 dark:text-slate-300">
               <CalendarDays size={17} className="shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-              <span className="whitespace-nowrap">Horario <span className="font-semibold text-slate-900 dark:text-white">{indiceHorario + 1} de {horariosGenerados.length}</span></span>
+              <span className="whitespace-nowrap">Horario <span className="font-semibold text-slate-900 dark:text-white">{indiceHorario + 1} de {horariosGenerados.length.toLocaleString("es-CO")}{limiteAlcanzado ? "+" : ""}</span></span>
             </div>
             <button type="button" onClick={siguienteHorario} aria-label="Siguiente horario" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:ring-amber-300">
               <ChevronRight size={19} aria-hidden="true" />
