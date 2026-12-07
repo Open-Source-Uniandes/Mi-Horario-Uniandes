@@ -13,6 +13,7 @@
     "src/services/criteriosOrdenamiento.ts",
     "src/services/almacenamiento/almacenamientoCursos.ts",
     "src/services/prerrequisitos.ts",
-    "src/services/enlacePlanes.ts"
+    "src/services/enlacePlanes.ts",
+    "src/services/generacionHorarios.ts"
   ]
 }

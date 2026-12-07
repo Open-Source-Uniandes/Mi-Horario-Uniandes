@@ -13,9 +13,10 @@ import AlgoritmoCreacionHorarios from "@/models/algoritmosCreacion/AlgoritmoCrea
   Función que verifica si un horario es válido con base en los bloques de tiempo y secciones con letras
 
   @param horario El horario a verificar
+  @param bloquesGuardados Bloques del usuario; se pueden pasar para no leer el localStorage en cada llamada
 */
-export function horarioEsValido(horario: Horario): boolean {
-  const bloquesPorDiaTotal: {[dia:string]: BloqueTiempo[]}= obtenerBloquesTotales(horario);
+export function horarioEsValido(horario: Horario, bloquesGuardados?: {[titulo: string]: BloqueTiempo[]}): boolean {
+  const bloquesPorDiaTotal: {[dia:string]: BloqueTiempo[]}= obtenerBloquesTotales(horario, bloquesGuardados);
   for (const dia in bloquesPorDiaTotal) {
     for (let i = 1; i < bloquesPorDiaTotal[dia].length; i++) {
       if ( Number(bloquesPorDiaTotal[dia][i - 1].horaFin) > Number(bloquesPorDiaTotal[dia][i].horaInicio)) return false;
@@ -103,9 +104,9 @@ function complementariaTieneMagistral(seccion: Seccion, secciones: Map<string, S
   @param bloquesPorDia Los bloques por día del horario
   @param bloquesPorDiaUsuario Los bloques por día del usuario
 */
-function obtenerBloquesTotales(horario: Horario) {
+function obtenerBloquesTotales(horario: Horario, bloquesGuardados: {[titulo: string]: BloqueTiempo[]} = obtenerBloquesGuardados()) {
   const bloquesPorDia: {[dia:string]: BloqueTiempo[]} = obtenerBloquesPorDiaHorario(horario);
-  const bloquesUsuario: {[tituloBloque:string]: BloqueTiempo[]} = obtenerBloquesPorDiaUsuario(obtenerBloquesGuardados());
+  const bloquesUsuario: {[tituloBloque:string]: BloqueTiempo[]} = obtenerBloquesPorDiaUsuario(bloquesGuardados);
   const bloquesPorDiaTotal: {[dia:string]: BloqueTiempo[]}= crearObjetoBloquesPorDia();
   const dias = Object.keys(bloquesPorDiaTotal);
   dias.forEach(dia => {
@@ -238,14 +239,15 @@ export function eliminarComplementariaSiNoSonNecesarias(secciones: Seccion[]) {
 }
 
 /*
-  Función que genera horarios a partir de los cursos guardados
+  Función que genera horarios a partir de los cursos guardados.
+  Genera como máximo LIMITE_HORARIOS; limiteAlcanzado indica que había más posibles.
 */
 export async function generarHorarios(){
   const algoritmoCreacion: AlgoritmoCreacionHorarios = new AlgoritmoProductoCartesiano();
   const cursos = await obtenerDatosCursosGuardados();
   const grupos = obtenerGruposGuardados().map((grupo) => grupo.cursos);
-  const horarios = algoritmoCreacion.crearHorarios(cursos, grupos);
+  const resultado = algoritmoCreacion.crearHorarios(cursos, grupos);
   const algoritmoOrdenamiento: OrdenamientoHorarios = obtenerAlgoritmoOrdenamiento();
-  algoritmoOrdenamiento.ordernar(horarios);
-  return horarios;
+  algoritmoOrdenamiento.ordernar(resultado.horarios);
+  return resultado;
 }
