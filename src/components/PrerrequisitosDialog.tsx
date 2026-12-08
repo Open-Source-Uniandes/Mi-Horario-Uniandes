@@ -5,7 +5,7 @@ import { AlertCircle, LoaderCircle, Network, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import Seccion from "@/models/Seccion";
 import {
-  obtenerRequisitosDeSeccion,
+  obtenerRequisitosConRespaldo,
   type DetalleRequisitosSeccion,
 } from "@/services/prerrequisitos";
 import GrafoPrerrequisitos from "./GrafoPrerrequisitos";
@@ -17,6 +17,7 @@ export default function PrerrequisitosDialog({ seccion }: { seccion: Seccion }) 
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<DetalleRequisitosSeccion | null>(null);
+  const [periodoOrigen, setPeriodoOrigen] = useState(seccion.periodo);
   const [vista, setVista] = useState<VistaPrerrequisitos>("grafo");
   const [intento, setIntento] = useState(0);
   const codigoRaiz = `${seccion.curso.programa} ${seccion.curso.curso}`;
@@ -26,9 +27,11 @@ export default function PrerrequisitosDialog({ seccion }: { seccion: Seccion }) 
     let cancelado = false;
     setCargando(true);
     setError("");
-    obtenerRequisitosDeSeccion(seccion.periodo, seccion.ptrm, seccion.nrc)
+    obtenerRequisitosConRespaldo(seccion.periodo, seccion.ptrm, seccion.nrc, codigoRaiz)
       .then((resultado) => {
-        if (!cancelado) setDetalle(resultado);
+        if (cancelado) return;
+        setDetalle(resultado.detalle);
+        setPeriodoOrigen(resultado.periodoOrigen);
       })
       .catch((fallo: unknown) => {
         if (!cancelado) setError(fallo instanceof Error ? fallo.message : "No se pudieron cargar los prerrequisitos.");
@@ -37,7 +40,7 @@ export default function PrerrequisitosDialog({ seccion }: { seccion: Seccion }) 
         if (!cancelado) setCargando(false);
       });
     return () => { cancelado = true; };
-  }, [abierto, intento, seccion.nrc, seccion.periodo, seccion.ptrm]);
+  }, [abierto, intento, seccion.nrc, seccion.periodo, seccion.ptrm, codigoRaiz]);
 
   return (
     <Dialog.Root open={abierto} onOpenChange={setAbierto}>
@@ -70,6 +73,12 @@ export default function PrerrequisitosDialog({ seccion }: { seccion: Seccion }) 
               </button>
             </Dialog.Close>
           </header>
+
+          {!cargando && !error && detalle?.requisitos && periodoOrigen !== seccion.periodo && (
+            <p role="note" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-300/20 dark:bg-amber-300/10 dark:text-amber-100 sm:px-6">
+              La universidad aún no registra prerrequisitos para el período {seccion.periodo}. Se muestran los del período {periodoOrigen}; podrían cambiar.
+            </p>
+          )}
 
           {!cargando && !error && detalle?.requisitos && (
             <div className="flex items-center gap-1 border-b border-slate-200 px-4 py-2 dark:border-white/10 sm:px-6" role="group" aria-label="Formato de prerrequisitos">

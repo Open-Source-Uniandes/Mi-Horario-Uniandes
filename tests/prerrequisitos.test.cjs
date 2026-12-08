@@ -213,3 +213,21 @@ describe("interpretarExpresionDeRequisitos", () => {
     assert.equal(cursos.find((curso) => curso.codigo === "ISIS 1611").descripcion, "INTELIGENCIA ARTIFICIAL");
   });
 });
+
+describe("elegirSeccionesDeRespaldo", () => {
+  const { elegirSeccionesDeRespaldo } = require("../.test-dist/prerrequisitos.js");
+  const s = (term, nrc, cls = "ISIS", course = "1105") => ({ term, ptrm: "1", nrc, class: cls, course });
+
+  it("toma una sección por período, excluye el propio y ordena del más reciente al más antiguo", () => {
+    const resultado = elegirSeccionesDeRespaldo(
+      [s("202710", 1), s("202620", 2), s("202620", 3), s("202610", 4), s("202620", 5, "MATE", "1214")],
+      "ISIS 1105",
+      "202710",
+    );
+    assert.deepEqual(resultado.map((r) => [r.term, r.nrc]), [["202620", "2"], ["202610", "4"]]);
+  });
+
+  it("devuelve vacío si solo existe el período propio", () => {
+    assert.deepEqual(elegirSeccionesDeRespaldo([s("202710", 1)], "ISIS1105", "202710"), []);
+  });
+});

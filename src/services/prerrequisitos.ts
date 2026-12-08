@@ -281,3 +281,73 @@ export async function obtenerRequisitosDeSeccion(term: string, ptrm: string, nrc
     throw error;
   }
 }
+
+type SeccionOfertaAPI = { term: string; ptrm: string; nrc: string | number; class: string; course: string };
+export type RequisitosConRespaldo = {
+  detalle: DetalleRequisitosSeccion;
+  /** Período del que salieron los prerrequisitos; distinto al de la sección si se usó el respaldo. */
+  periodoOrigen: string;
+};
+const MAXIMO_PERIODOS_RESPALDO = 4;
+
+/*
+  Elige una sección por período (sin el período propio), del más reciente al más antiguo,
+  para consultar los prerrequisitos del mismo curso en otros períodos.
+*/
+export function elegirSeccionesDeRespaldo(
+  secciones: SeccionOfertaAPI[],
+  codigoCurso: string,
+  periodoPropio: string,
+): Array<{ term: string; ptrm: string; nrc: string }> {
+  const codigo = codigoCurso.replace(/\s+/g, "").toUpperCase();
+  const porPeriodo = new Map<string, { term: string; ptrm: string; nrc: string }>();
+  for (const seccion of secciones) {
+    if (`${seccion.class}${seccion.course}`.toUpperCase() !== codigo) continue;
+    if (!seccion.term || seccion.term === periodoPropio || porPeriodo.has(seccion.term)) continue;
+    porPeriodo.set(seccion.term, { term: seccion.term, ptrm: seccion.ptrm || "", nrc: String(seccion.nrc) });
+  }
+  return Array.from(porPeriodo.values())
+    .sort((a, b) => b.term.localeCompare(a.term))
+    .slice(0, MAXIMO_PERIODOS_RESPALDO);
+}
+
+/*
+  Obtiene los prerrequisitos de la sección. Si la API no registra ninguno para su período
+  (pasa con períodos futuros que la universidad aún no ha cargado), usa los del mismo curso
+  en otro período.
+*/
+export async function obtenerRequisitosConRespaldo(
+  term: string,
+  ptrm: string,
+  nrc: number | string,
+  codigoCurso: string,
+): Promise<RequisitosConRespaldo> {
+  const propio = await obtenerRequisitosDeSeccion(term, ptrm, nrc);
+  if (propio.plano.length > 0) return { detalle: propio, periodoOrigen: term };
+
+  try {
+    const parametros = new URLSearchParams({
+      term: "",
+      ptrm: "",
+      prefix: "",
+      attr: "",
+      nameInput: codigoCurso.replace(/\s+/g, "").toUpperCase(),
+    });
+    const respuesta = await fetch(`${API}/courses?${parametros}`);
+    if (!respuesta.ok) return { detalle: propio, periodoOrigen: term };
+    const datos: unknown = await respuesta.json();
+    if (!Array.isArray(datos)) return { detalle: propio, periodoOrigen: term };
+
+    for (const alternativa of elegirSeccionesDeRespaldo(datos as SeccionOfertaAPI[], codigoCurso, term)) {
+      try {
+        const detalle = await obtenerRequisitosDeSeccion(alternativa.term, alternativa.ptrm, alternativa.nrc);
+        if (detalle.plano.length > 0) return { detalle, periodoOrigen: alternativa.term };
+      } catch {
+        // Se intenta con el siguiente período.
+      }
+    }
+  } catch {
+    // Sin respaldo disponible: se muestra lo que dio el período propio.
+  }
+  return { detalle: propio, periodoOrigen: term };
+}
